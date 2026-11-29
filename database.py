@@ -29,6 +29,32 @@ def init_db():
     """)
     conn.commit()
     conn.close()
+def init_db():
+    conn = get_connection()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            username TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL,
+            weekly_budget REAL DEFAULT 0.0
+        )
+    """)
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
+    if "weekly_budget" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN weekly_budget REAL DEFAULT 0.0")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            expense_date TEXT NOT NULL,
+            amount REAL NOT NULL,
+            currency TEXT NOT NULL,
+            amount_twd REAL NOT NULL,
+            category TEXT NOT NULL,
+            note TEXT
+        )
+    """)
+    conn.commit()
+    conn.close()
 
 #LOGIN CREDENTIALS
 def register_user(username: str, password: str) -> bool:
