@@ -1,11 +1,18 @@
-#SET-UP
+#SET UP
 import streamlit as st
-from database import register_user, verify_user
+from database import (
+    register_user,
+    verify_user,
+    set_weekly_budget,
+    get_weekly_budget,
+    add_expense,
+    get_expenses,
+)
 st.title("Taipei Student Budget Tracker")
-
-#SIGN-UP / LOGIN SCREEN
 if "user" not in st.session_state:
     st.session_state.user = None
+
+#SIGN UP / LOG IN
 if st.session_state.user is None:
     tab_login, tab_signup = st.tabs(["Log In", "Sign Up"])
     with tab_login:
@@ -29,21 +36,73 @@ if st.session_state.user is None:
             else:
                 st.warning("Please enter both a username and a password.")
 
-#PLANNED WEEKLY BUDGET INPUT
-
-#RECOMMENDATIONS
-
-# EXPENSE LOG
+#DASHBOARD
 else:
-    st.sidebar.write(f"Logged in as **{st.session_state.user}**")
+    user = st.session_state.user
+    st.sidebar.write(f"Logged in as **{user}**")
     if st.sidebar.button("Log Out"):
         st.session_state.user = None
         st.rerun()
-    date = st.date_input("Date")
-    expense = st.number_input("New Expense Amount", min_value=0.0)
-    currency = st.selectbox("Currency", ["NT$", "USD", "EUR", "JPY"])
-    category = st.selectbox("Category", ["Food", "MRT", "Night Market", "Leisure"])
-    note = st.text_input("Note (optional)", placeholder="e.g., Beef noodles")
-    if st.button("Log Expense"):
-        note_text = f" ({note})" if note else ""
-        st.success(f"Logged {expense} {currency} under {category}{note_text} on {date}!")
+
+#BUDGET INPUT
+    st.subheader("1. Weekly Budget")
+    saved_budget = get_weekly_budget(user)
+    col_input, col_btn = st.columns([3, 1])
+    with col_input:
+        new_budget = st.number_input(
+            "Planned Weekly Budget (NT$)",
+            min_value=0.0,
+            value=saved_budget,
+            step=100.0,
+        )
+    with col_btn:
+        st.write("")  # Vertical spacing alignment
+        st.write("")
+        if st.button("Save Budget"):
+            set_weekly_budget(user, new_budget)
+            st.rerun()
+
+#CALCULATES REMAINING BALANCE
+    expenses = get_expenses(user)
+    total_spent = sum(item["Amount (NT$)"] for item in expenses)
+    remaining_budget = saved_budget - total_spent
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Weekly Budget", f"NT$ {saved_budget:,.0f}")
+    m2.metric("Total Spent", f"NT$ {total_spent:,.0f}")
+    m3.metric("Remaining", f"NT$ {remaining_budget:,.0f}")
+    st.divider()
+
+# RECOMMENDATIONS (PLACEHOLDER)
+    st.subheader("2. Recommended Places in Taipei")
+    if saved_budget <= 0:
+        st.info("Set your planned weekly budget above to see tailored recommendations.")
+    elif remaining_budget <= 0:
+        st.warning("You have exceeded your weekly budget! Showing free activities only (NT$ 0).")
+    else:
+        st.info(
+            f"Recommendation engine placeholder — filtering ≥ 4.0★ places "
+            f"adjusted to your remaining **NT$ {remaining_budget:,.0f}** budget."
+        )
+    st.divider()
+
+#EXPENSE LOG
+    st.subheader("3. Log an Expense")
+    with st.form("expense_form", clear_on_submit=True):
+        date = st.date_input("Date")
+        amount = st.number_input("Expense Amount", min_value=0.0, step=10.0)
+        currency = st.selectbox("Currency", ["NTD", "USD", "EUR"])
+        category = st.selectbox("Category", ["Food", "MRT", "Night Market", "Leisure", "Academic"])
+        note = st.text_input("Note (optional)", placeholder="e.g., Beef noodles at Yongkang")
+        if st.form_submit_button("Log Expense") and amount > 0:
+            # Placeholder: stores 1:1 until currency.py converts foreign currencies to NT$
+            amount_twd = amount
+            add_expense(user, str(date), amount, currency, amount_twd, category, note)
+            st.rerun()
+
+#EXPENSE HISTORY
+    if expenses:
+        st.subheader("Expense History")
+        st.dataframe(expenses, use_container_width=True)
+
+#NEW RECOMMENDATIONS
+
