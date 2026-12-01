@@ -8,6 +8,8 @@ from database import (
     add_expense,
     get_expenses,
 )
+from currency import SUPPORTED_CURRENCIES, convert_to_twd, get_twd_rates
+
 st.title("Taipei Student Budget Tracker")
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -87,15 +89,24 @@ else:
 
 #EXPENSE LOG
     st.subheader("3. Log an Expense")
+    
+    with st.expander("💱 Live Exchange Rates to NT$ (TWD)"):
+        rates, updated_at = get_twd_rates()
+        foreign_codes = [c for c in SUPPORTED_CURRENCIES if c != "NTD"]
+        rate_cols = st.columns(3)
+        for idx, code in enumerate(foreign_codes):
+            twd_per_unit = 1.0 / rates[code]
+            rate_cols[idx % 3].caption(f"**1 {code}** = {twd_per_unit:,.2f} NT$")
+        st.caption(f"Source: ExchangeRate-API • Updated: {updated_at}")
+        
     with st.form("expense_form", clear_on_submit=True):
         date = st.date_input("Date")
         amount = st.number_input("Expense Amount", min_value=0.0, step=10.0)
-        currency = st.selectbox("Currency", ["NTD", "USD", "EUR"])
+        currency = st.selectbox("Currency", SUPPORTED_CURRENCIES)
         category = st.selectbox("Category", ["Food", "MRT", "Night Market", "Leisure", "Academic"])
         note = st.text_input("Note (optional)", placeholder="e.g., Beef noodles at Yongkang")
         if st.form_submit_button("Log Expense") and amount > 0:
-            # Placeholder: stores 1:1 until currency.py converts foreign currencies to NT$
-            amount_twd = amount
+            amount_twd = convert_to_twd(amount, currency)
             add_expense(user, str(date), amount, currency, amount_twd, category, note)
             st.rerun()
 
