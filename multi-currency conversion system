@@ -1,1 +1,124 @@
+import pandas as pd
+import requests
+import streamlit as st
 
+st.set_page_config(page_title="NTD (TWD) Currency Converter", page_icon="💱", layout="centered")
+
+COMMON_CURRENCIES = {
+    "USD": "US Dollar ($)",
+    "EUR": "Euro (€)",
+    "JPY": "Japanese Yen (¥)",
+    "KRW": "South Korean Won (₩)",
+    "GBP": "British Pound (£)",
+    "CNY": "Chinese Yuan (¥)",
+    "HKD": "Hong Kong Dollar (HK$)",
+    "SGD": "Singapore Dollar (S$)",
+    "AUD": "Australian Dollar (A$)",
+    "CAD": "Canadian Dollar (C$)",
+}
+
+
+@st.cache_data(ttl=3600)  # Cache rates for 1 hour to prevent redundant API calls
+def fetch_twd_rates() -> dict:
+    """Fetches live exchange rates with TWD as the base currency."""
+    url = "https://open.er-api.com/v6/latest/TWD"
+    response = requests.get(url, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    if data.get("result") != "success":
+        raise ValueError("API returned an unsuccessful status.")
+
+    return {
+        "rates": data["rates"],
+        "last_updated": data.get("time_last_update_utc", "Unknown"),
+    }
+
+
+st.title("💱 NTD (TWD) Live Currency Converter")
+st.caption("Main currency: **New Taiwan Dollar (TWD)** • Live rates updated hourly")
+
+try:
+    rate_data = fetch_twd_rates()
+    rates = rate_data["rates"]
+
+    # --- Input Section ---
+    col1, col2 = st.columns([2, 1])
+    with col1:
+        twd_amount = st.number_input(
+            "Amount in NTD (TWD)",
+            min_value=0.0,
+            value=1000.0,
+            step=100.0,
+            format="%.2f",
+        )
+    with col2:
+        direction = st.selectbox(
+            "Direction",
+            ["TWD → Foreign", "Foreign → TWD"],
+        )
+
+    # --- Single Currency Quick Highlight ---
+    target_code = st.selectbox(
+        "Highlight Currency",
+        options=list(COMMON_CURRENCIES.keys()),
+        format_func=lambda code: f"{code} - {COMMON_CURRENCIES[code]}",
+    )
+
+    rate = rates[target_code]
+    if direction == "TWD → Foreign":
+        converted = twd_amount * rate
+        st.metric(
+            label=f"{twd_amount:,.2f} TWD in {target_code}",
+            value=f"{converted:,.4f} {target_code}",
+            delta=f"1 TWD = {rate:.5f} {target_code}  |  1 {target_code} = {1/rate:,.2f} TWD",
+        )
+    else:
+        converted = twd_amount / rate
+        st.metric(
+            label=f"{twd_amount:,.2f} {target_code} in TWD",
+            value=f"{converted:,.2f} TWD",
+            delta=f"1 {target_code} = {1/rate:,.2f} TWD",
+        )
+
+    st.divider()
+
+    # --- Multi-Currency Comparison Table ---
+    st.subheader("All Common Currencies Overview")
+    selected_codes = st.multiselect(
+        "Select currencies to display",
+        options=list(COMMON_CURRENCIES.keys()),
+        default=["USD", "EUR", "JPY", "KRW", "GBP", "CNY", "HKD", "SGD"],
+    )
+
+    if selected_codes:
+        rows = []
+        for code in selected_codes:
+            r = rates[code]
+            converted_val = (twd_amount * r) if direction == "TWD → Foreign" else (twd_amount / r)
+            rows.append(
+                {
+                    "Code": code,
+                    "Currency": COMMON_CURRENCIES[code],
+                    "Converted Amount": f"{converted_val:,.2f}",
+                    f"1 {code} in TWD": f"{1 / r:,.2f} TWD",
+                    f"1 TWD in {code}": f"{r:.5f}",
+                }
+            )
+
+        df = pd.DataFrame(rows)
+        st.dataframe(df, use_container_width=True, hide_index=True)
+
+    # --- Footer & Manual Refresh ---
+    footer_col1, footer_col2 = st.columns([3, 1])
+    with footer_col1:
+        st.caption(f"Last rate update (UTC): {rate_data['last_updated']}")
+    with footer_col2:
+        if st.button("🔄 Refresh Rates"):
+            fetch_twd_rates.clear()
+            st.rerun()
+
+except requests.exceptions.RequestException as e:
+    st.error(f"Network error while fetching exchange rates: {e}")
+except Exception as e:
+    st.error(f"Unexpected error: {e}")
