@@ -1,0 +1,82 @@
+import io
+import pandas as pd
+
+# ==========================================
+# 1. Mock external CSV data (Replace with actual CSV file later)
+# ==========================================
+csv_mock_data = """name,category,cost,rating
+National Palace Museum,Attraction,350,4.6
+Taipei 101 Observatory,Attraction,600,4.5
+Elephant Mountain Trail,Attraction,0,4.2
+Huashan 1914 Creative Park,Attraction,0,4.4
+Shilin Night Market,Food,300,4.4
+Din Tai Fung,Food,650,4.8
+Local Beef Noodle Soup,Food,180,4.3
+Boutique Cafe Afternoon Tea,Food,250,4.5
+"""
+
+# [For production] Replace the line below with: df = pd.read_csv('your_file.csv')
+df = pd.read_csv(io.StringIO(csv_mock_data))
+
+
+# ==========================================
+# 2. Core Function: Re-plan trip based on remaining budget
+# ==========================================
+def replan_remaining_trip(
+    total_budget, actual_spent, visited_list, df_spots, prioritize="rating"
+):
+    """
+    Re-calculates and recommends remaining trip spots based on updated budget.
+
+    Args:
+        total_budget (int): Initial total budget entered by the user.
+        actual_spent (int): Cumulative actual spending so far.
+        visited_list (list): List of spot names already visited or excluded.
+        df_spots (DataFrame): Pandas DataFrame loaded from external CSV.
+        prioritize (str): Sorting strategy ('rating' for highest rating, 'cheap' for lowest cost).
+
+    Returns:
+        list: A list of dictionaries representing recommended spots.
+    """
+    remaining_budget = total_budget - actual_spent
+
+    print("=" * 55)
+    print("[BUDGET RE-EVALUATION]")
+    print(
+        f"Initial Budget: NT${total_budget} | Spent: NT${actual_spent} | Remaining: NT${remaining_budget}"
+    )
+    print("=" * 55)
+
+    # Exception handling: Budget is exceeded or depleted
+    if remaining_budget < 0:
+        print(
+            f"⚠️ WARNING: You are over budget by NT${abs(remaining_budget)}! Switching to FREE attractions only."
+        )
+        free_spots = df_spots[
+            (df_spots["cost"] == 0) & (~df_spots["name"].isin(visited_list))
+        ]
+        print("👉 Recommended Free Alternatives:", list(free_spots["name"]))
+        return []
+
+    # Step 1: Filter out already visited spots and spots exceeding remaining budget
+    available_spots = df_spots[
+        (~df_spots["name"].isin(visited_list))
+        & (df_spots["cost"] <= remaining_budget)
+    ].copy()
+
+    if available_spots.empty:
+        print(
+            "💡 Remaining budget is too low. No unvisited recommendations fit the budget."
+        )
+        return []
+
+    # Step 2: Sort available spots based on the selected strategy
+    if prioritize == "rating":
+        # Prioritize highest rating (best experience for remaining money)
+        available_spots = available_spots.sort_values(
+            by=["rating", "cost"], ascending=[False, True]
+        )
+    elif prioritize == "cheap":
+        # Prioritize lowest cost (maximize the number of spots visited)
+        available_spots = available_spots.sort_values(
+            by=["cost", "rating"], ascending=[True, False
