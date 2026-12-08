@@ -9,6 +9,7 @@ from database import (
     get_expenses,
 )
 from currency import SUPPORTED_CURRENCIES, convert_to_twd, get_twd_rates
+from re_balancer import get_rebalanced_recommendations
 
 st.title("Taipei Student Budget Tracker")
 if "user" not in st.session_state:
@@ -74,18 +75,61 @@ else:
     m3.metric("Remaining", f"NT$ {remaining_budget:,.0f}")
     st.divider()
 
-# RECOMMENDATIONS (PLACEHOLDER)
+
+# RECOMMENDATIONS (INTEGRATED WITH REBALANCER)# ==================== [UPDATE 2: REPLACE PLACEHOLDER SECTION] ====================
     st.subheader("2. Recommended Places in Taipei")
-    if saved_budget <= 0:
-        st.info("Set your planned weekly budget above to see tailored recommendations.")
-    elif remaining_budget <= 0:
-        st.warning("You have exceeded your weekly budget! Showing free activities only (NT$ 0).")
-    else:
+
+    # Allow user to toggle recommendation strategy
+    strategy_choice = st.radio(
+        "Recommendation Strategy:",
+        options=["rating", "cheap"],
+        format_func=lambda x: (
+            "⭐ Highest Rating First"
+            if x == "rating"
+            else "💰 Most Places (Budget-Friendly)"
+        ),
+        horizontal=True,
+    )
+
+    status, rec_items, est_cost = get_rebalanced_recommendations(
+        total_budget=saved_budget,
+        actual_spent=total_spent,
+        expenses_history=expenses,
+        prioritize=strategy_choice,
+    )
+
+    if status == "no_budget":
         st.info(
-            f"Recommendation engine placeholder — filtering ≥ 4.0★ places "
-            f"adjusted to your remaining **NT$ {remaining_budget:,.0f}** budget."
+            "Set your planned weekly budget above to see tailored recommendations."
         )
+    elif status == "over_budget":
+        st.warning(
+            "You have exceeded your weekly budget! Showing free activities only (NT$ 0):"
+        )
+        if rec_items:
+            for item in rec_items:
+                st.markdown(
+                    f"- **{item['name']}** ({item['category']}) — **FREE** | {item['rating']}⭐"
+                )
+        else:
+            st.caption("No unvisited free activities remaining in the database.")
+    elif status == "empty":
+        st.info(
+            f"Your remaining budget (**NT$ {remaining_budget:,.0f}**) is too low for any unvisited spots."
+        )
+    elif status == "success":
+        st.success(
+            f"Based on your remaining **NT$ {remaining_budget:,.0f}**, here is an updated plan "
+            f"(Est. Total: **NT$ {est_cost:,.0f}**):"
+        )
+        for item in rec_items:
+            cost_label = "FREE" if item["cost"] == 0 else f"NT$ {item['cost']}"
+            st.markdown(
+                f"- **[{item['category']}] {item['name']}** — {cost_label} ({item['rating']}⭐)"
+            )
+
     st.divider()
+    
 
 #EXPENSE LOG
     st.subheader("3. Log an Expense")
