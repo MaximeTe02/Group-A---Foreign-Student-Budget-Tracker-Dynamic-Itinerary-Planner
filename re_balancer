@@ -79,4 +79,48 @@ def replan_remaining_trip(
     elif prioritize == "cheap":
         # Prioritize lowest cost (maximize the number of spots visited)
         available_spots = available_spots.sort_values(
-            by=["cost", "rating"], ascending=[True, False
+            by=["cost", "rating"], ascending=[True, False]
+        )
+
+    # Step 3: Greedy selection within the remaining budget
+    new_recommendations = []
+    simulated_cost = 0
+
+    for _, row in available_spots.iterrows():
+        if simulated_cost + row["cost"] <= remaining_budget:
+            new_recommendations.append(row.to_dict())
+            simulated_cost += row["cost"]
+
+    # Step 4: Output the re-planned recommendations
+    print(
+        f"✅ Based on your remaining NT${remaining_budget}, here are {len(new_recommendations)} updated recommendations:\n"
+    )
+    for item in new_recommendations:
+        print(
+            f"  • [{item['category']}] {item['name']} — Est. Cost: NT${item['cost']} (Rating: {item['rating']}⭐)"
+        )
+
+    print("-" * 55)
+    print(f"Estimated Additional Spending: NT${simulated_cost}")
+    print(f"Projected Final Balance: NT${remaining_budget - simulated_cost}")
+
+    return new_recommendations
+
+
+# ==========================================
+# 3. Test Scenario Simulation
+# ==========================================
+if __name__ == "__main__":
+    # Mock inputs from frontend: Total budget 2000, spent 1450, visited 2 spots
+    user_total_budget = 2000
+    user_actual_spent = 1450
+    already_visited = ["Taipei 101 Observatory", "Din Tai Fung"]
+
+    # Execute re-planning with remaining budget of NT$550
+    updated_plan = replan_remaining_trip(
+        total_budget=user_total_budget,
+        actual_spent=user_actual_spent,
+        visited_list=already_visited,
+        df_spots=df,
+        prioritize="rating",  # Switch to "cheap" to compare results
+    )
