@@ -1,7 +1,9 @@
 import io
 import pandas as pd
 
-# Mock external CSV data (Replace with pd.read_csv('spots.csv') when CSV is ready)
+from rating_filter import get_spots_for_rebalancer
+
+# Mock data, only used if the Taipei places database is empty
 CSV_MOCK_DATA = """name,category,cost,rating
 National Palace Museum,Leisure,350,4.6
 Taipei 101 Observatory,Leisure,600,4.5
@@ -15,14 +17,22 @@ Boutique Cafe Afternoon Tea,Food,250,4.5
 
 
 def load_spots_data(filepath=None):
-    """Loads spots data from an external CSV file or falls back to mock data."""
+    """
+    Loads spots from an external CSV file if given, otherwise from the Taipei
+    places database after the rating filter (>= 4.0 stars, no overpriced places).
+    Falls back to the mock data if the database is empty.
+    """
     if filepath:
         return pd.read_csv(filepath)
-    return pd.read_csv(io.StringIO(CSV_MOCK_DATA))
+    spots = get_spots_for_rebalancer()
+    if spots.empty:
+        return pd.read_csv(io.StringIO(CSV_MOCK_DATA))
+    return spots
 
 
 def get_rebalanced_recommendations(
-    total_budget, actual_spent, expenses_history, prioritize="rating"
+    total_budget, actual_spent, expenses_history, prioritize="rating",
+    max_per_category=None,
 ):
     """
     Re-calculates and recommends remaining trip spots based on updated budget.
@@ -32,6 +42,8 @@ def get_rebalanced_recommendations(
         actual_spent (float): Cumulative actual spending in NT$.
         expenses_history (list): List of expense dicts returned by get_expenses(user).
         prioritize (str): 'rating' (highest rating first) or 'cheap' (lowest cost first).
+        max_per_category (int | None): Recommend at most this many spots per category
+            (e.g. 3 -> up to 3 Food, 3 Night Market, 3 Leisure). None = no limit.
 
     Returns:
         tuple: (status_type, recommended_items_list, simulated_cost)
@@ -55,11 +67,24 @@ def get_rebalanced_recommendations(
 
     df_unvisited = df_spots[~df_spots["name"].apply(is_visited)].copy()
 
+    picked_per_category = {}
+
+    def category_full(category):
+        return (
+            max_per_category is not None
+            and picked_per_category.get(category, 0) >= max_per_category
+        )
+
+    def count_pick(category):
+        picked_per_category[category] = picked_per_category.get(category, 0) + 1
+
     # Case 1: Over budget or zero balance -> Recommend free spots only
     if remaining_budget <= 0:
-        free_spots = df_unvisited[df_unvisited["cost"] == 0].to_dict(
-            orient="records"
-        )
+        free_spots = []
+        for spot in df_unvisited[df_unvisited["cost"] == 0].to_dict(orient="records"):
+            if not category_full(spot["category"]):
+                free_spots.append(spot)
+                count_pick(spot["category"])
         return "over_budget", free_spots, 0
 
     # Case 2: Filter spots within remaining budget
@@ -85,8 +110,11 @@ def get_rebalanced_recommendations(
     simulated_cost = 0
 
     for _, row in available_spots.iterrows():
+        if category_full(row["category"]):
+            continue
         if simulated_cost + row["cost"] <= remaining_budget:
             recommendations.append(row.to_dict())
             simulated_cost += row["cost"]
+            count_pick(row["category"])
 
     return "success", recommendations, simulated_cost
