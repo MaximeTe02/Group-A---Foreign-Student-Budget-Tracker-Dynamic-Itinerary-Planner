@@ -1,1 +1,3 @@
-# Group-A---Foreign-Student-Budget-Tracker-Dynamic-Itinerary-Planner
+streamlit
+pandas
+requests
