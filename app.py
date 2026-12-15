@@ -235,7 +235,7 @@ else:
         date = st.date_input("Date")
         amount = st.number_input("Expense Amount", min_value=0.0, step=10.0)
         currency = st.selectbox("Currency", SUPPORTED_CURRENCIES)
-        category = st.selectbox("Category", ["Food", "MRT", "Night Market", "Leisure", "Academic"])
+        category = st.selectbox("Category", ["Food", "Transport", "Leisure", "Academic", "Utilities", "Rent", "Miscellaneous"])
         note = st.text_input("Note (optional)", placeholder="e.g., Beef noodles at Yongkang")
         if st.form_submit_button("Log Expense") and amount > 0:
             amount_twd = convert_to_twd(amount, currency)
