@@ -10,6 +10,14 @@ from database import (
 )
 from currency import SUPPORTED_CURRENCIES, convert_to_twd, get_twd_rates
 from re_balancer import get_rebalanced_recommendations
+from LR_database import get_all_places
+from rating_filter import (
+    CATEGORIES as PLACE_CATEGORIES,
+    MIN_RATING,
+    OVERPRICED_FACTOR,
+    PREMIUM_MIN_RATING,
+    find_places,
+)
 
 st.title("Taipei Student Budget Tracker")
 if "user" not in st.session_state:
@@ -96,6 +104,7 @@ else:
         actual_spent=total_spent,
         expenses_history=expenses,
         prioritize=strategy_choice,
+        max_per_category=3,
     )
 
     if status == "no_budget":
@@ -129,10 +138,89 @@ else:
             )
 
     st.divider()
-    
+
+
+#EXPLORE TAIPEI PLACES (LOCATION & RATING DATABASE + RATING FILTER)
+    st.subheader("3. Explore Taipei Places")
+    st.caption(
+        "Places rated below your minimum, over your price cap, or pricey for "
+        "their rating are filtered out automatically."
+    )
+    all_places = get_all_places()
+    f1, f2 = st.columns(2)
+    with f1:
+        chosen_districts = st.multiselect(
+            "District", sorted(all_places["district"].unique()), placeholder="All districts"
+        )
+    with f2:
+        chosen_categories = st.multiselect(
+            "Category", list(PLACE_CATEGORIES), placeholder="All categories"
+        )
+    highest_cost = int(-(-all_places["avg_cost_ntd"].max() // 10) * 10)  # round up to 10
+    if saved_budget <= 0:  # no budget set yet: show everything
+        default_cap = highest_cost
+    else:  # start at the remaining budget (only free places once over budget)
+        default_cap = int(min(max(remaining_budget, 0), highest_cost) // 10 * 10)
+    f3, f4 = st.columns(2)
+    with f3:
+        cost_cap = st.slider(
+            "Max price per place (NT$)", 0, highest_cost, default_cap, step=10
+        )
+    with f4:
+        min_rating = st.slider(
+            "Minimum rating ⭐", 3.0, 5.0, MIN_RATING, step=0.1, format="%.1f"
+        )
+    hide_pricey = st.checkbox(
+        "Hide places that are pricey for their rating",
+        value=True,
+        help=(
+            f"Hides places that cost more than {OVERPRICED_FACTOR:g}x the typical price "
+            f"of their category, unless they are rated {PREMIUM_MIN_RATING} stars or higher."
+        ),
+    )
+
+    matching, filtered_out = find_places(
+        location=chosen_districts or None,
+        categories=chosen_categories or None,
+        max_cost=cost_cap,
+        min_rating=min_rating,
+        exclude_overpriced=hide_pricey,
+        return_removed=True,
+    )
+    place_columns = {
+        "name": st.column_config.TextColumn("Place"),
+        "category": st.column_config.TextColumn("Category"),
+        "area": st.column_config.TextColumn("Area"),
+        "district": st.column_config.TextColumn("District"),
+        "avg_cost_ntd": st.column_config.NumberColumn("Avg. cost (NT$)", format="%d"),
+        "star_rating": st.column_config.NumberColumn("Rating", format="%.1f ⭐"),
+        "google_maps_url": st.column_config.LinkColumn("Map", display_text="Open map"),
+        "description": st.column_config.TextColumn("Tip"),
+    }
+    if matching.empty:
+        st.info(
+            "No places match. Try a higher price cap, a lower minimum rating, or more districts."
+        )
+    else:
+        st.write(f"**{len(matching)}** places match your filters:")
+        st.dataframe(
+            matching[list(place_columns)],
+            column_config=place_columns,
+            hide_index=True,
+        )
+    if not filtered_out.empty:
+        with st.expander(f"Filtered out by the rating filter ({len(filtered_out)})"):
+            st.dataframe(
+                filtered_out[["name", "district", "avg_cost_ntd", "star_rating", "reason"]],
+                column_config={**place_columns, "reason": st.column_config.TextColumn("Why", width="large")},
+                hide_index=True,
+            )
+
+    st.divider()
+
 
 #EXPENSE LOG
-    st.subheader("3. Log an Expense")
+    st.subheader("4. Log an Expense")
     
     with st.expander("💱 Live Exchange Rates to NT$ (TWD)"):
         rates, updated_at = get_twd_rates()
