@@ -219,30 +219,68 @@ else:
     st.divider()
 
 
-#EXPENSE LOG
+
+# EXPENSE LOG
     st.subheader("4. Log an Expense")
-    
+
     with st.expander("💱 Live Exchange Rates to NT$ (TWD)"):
         rates, updated_at = get_twd_rates()
         foreign_codes = [c for c in SUPPORTED_CURRENCIES if c != "NTD"]
         rate_cols = st.columns(3)
         for idx, code in enumerate(foreign_codes):
-            twd_per_unit = 1.0 / rates[code]
-            rate_cols[idx % 3].caption(f"**1 {code}** = {twd_per_unit:,.2f} NT$")
+            rate = rates.get(code)
+            if rate and rate > 0:
+                twd_per_unit = 1.0 / rate
+                rate_cols[idx % 3].caption(
+                    f"**1 {code}** = {twd_per_unit:,.2f} NT$"
+                )
+            else:
+                rate_cols[idx % 3].caption(
+                    f"**{code}**: rate unavailable"
+                )
         st.caption(f"Source: ExchangeRate-API • Updated: {updated_at}")
-        
     with st.form("expense_form", clear_on_submit=True):
         date = st.date_input("Date")
-        amount = st.number_input("Expense Amount", min_value=0.0, step=10.0)
+        amount = st.number_input(
+            "Expense Amount",
+            min_value=0.0,
+            step=10.0
+        )
         currency = st.selectbox("Currency", SUPPORTED_CURRENCIES)
-        category = st.selectbox("Category", ["Food", "Transport", "Leisure", "Academic", "Utilities", "Rent", "Miscellaneous"])
-        note = st.text_input("Note (optional)", placeholder="e.g., Beef noodles at Yongkang")
-        if st.form_submit_button("Log Expense") and amount > 0:
-            amount_twd = convert_to_twd(amount, currency)
-            add_expense(user, str(date), amount, currency, amount_twd, category, note)
-            st.rerun()
+        category = st.selectbox(
+            "Category",
+            ["Food", "Transport", "Leisure", "Academic",
+             "Utilities", "Rent", "Miscellaneous"]
+        )
+        note = st.text_input(
+            "Note (optional)",
+            placeholder="e.g., Beef noodles at Yongkang"
+        )
+        submitted = st.form_submit_button("Log Expense")
+        if submitted:
+            if amount <= 0:
+                st.warning("Please enter an amount greater than zero.")
+            else:
+                try:
+                    amount_twd = convert_to_twd(amount, currency)
+                    add_expense(
+                        user,
+                        str(date),
+                        amount,
+                        currency,
+                        amount_twd,
+                        category,
+                        note
+                    )
+                    st.success(
+                        f"Expense saved: {amount:,.2f} {currency} "
+                        f"= NT$ {amount_twd:,.2f}"
+                    )
+                    st.rerun()
+                except ValueError as e:
+                    st.error(str(e))
 
-#EXPENSE HISTORY
+# EXPENSE HISTORY
     if expenses:
         st.subheader("Expense History")
         st.dataframe(expenses, use_container_width=True)
