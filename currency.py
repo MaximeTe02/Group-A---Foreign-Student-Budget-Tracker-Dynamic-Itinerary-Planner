@@ -44,16 +44,24 @@ def get_twd_rates() -> tuple[dict[str, float], str]:
 
 
 def convert_to_twd(amount: float, currency: str) -> float:
-    """Converts a given amount in `currency` (e.g., 'NTD', 'USD', 'EUR') into NT$ (TWD)."""
+    """Converts an amount into Taiwan dollars (TWD)."""
+
     code = currency.strip().upper()
+    amount = float(amount)
+
     if code in ("NTD", "TWD"):
-        return round(float(amount), 2)
+        return round(amount, 2)
 
     rates, _ = get_twd_rates()
-    rate_from_twd = rates.get(code)
+    rate = rates.get(code)
 
-    if rate_from_twd and rate_from_twd > 0:
-        # Since rate_from_twd = (Foreign per 1 TWD), divide to get TWD
-        return round(float(amount) / rate_from_twd, 2)
+    if rate is not None and rate > 0:
+        return round(amount / rate, 2)
 
-    return round(float(amount), 2)
+    # Use fallback rate if currency is missing from API response
+    fallback_rate = FALLBACK_TO_TWD.get(code)
+
+    if fallback_rate is not None:
+        return round(amount * fallback_rate, 2)
+
+    raise ValueError(f"Unsupported currency: {code}")
