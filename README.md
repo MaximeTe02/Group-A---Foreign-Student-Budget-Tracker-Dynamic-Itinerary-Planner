@@ -8,10 +8,10 @@ requests
 ## Python version
 Python 3.11 or newer
 
-##Required data file
+## Required data file
 Our current prototype requires taipei_places.csv to function.
 
-##Currency converter
+## Currency converter
 Live exchange rates are fetched from https://open.er-api.com/v6/latest/TWD.
 
 ## Usage:
